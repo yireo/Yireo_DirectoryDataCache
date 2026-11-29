@@ -16,6 +16,8 @@ made to fetch the `directory_data`. This is not a huge gain (50ms perhaps) but a
 
 Do NOT use this module if your directory data (countries and region) are customer-specific or quote-specific.
 
+After changing country or region settings (like **Allow Countries** or **State Options**), refresh the **Configuration** cache (or the **Directory Data** cache): saving the configuration only marks the configuration cache as invalidated, so the cached `directory_data` stays in place until then.
+
 ## Current status
 
 <!-- badges.test.start -->
