@@ -3,7 +3,12 @@
 namespace Yireo\DirectoryDataCache\Test\Integration;
 
 use Magento\Checkout\CustomerData\DirectoryData;
+use Magento\Config\Model\ResourceModel\Config\Data as ConfigDataResource;
+use Magento\Directory\Helper\Data as DirectoryHelper;
+use Magento\Directory\Model\ResourceModel\Country\Collection as CountryCollection;
+use Magento\Framework\App\Cache\TypeListInterface;
 use Magento\Framework\App\Cache\Type\Config as ConfigCacheType;
+use Magento\Framework\App\Config\Value as ConfigValue;
 use Magento\Framework\App\Cache\Type\Translate as TranslateCacheType;
 use Magento\Framework\Interception\PluginListInterface;
 use Magento\Framework\Locale\ResolverInterface;
@@ -121,6 +126,123 @@ class CacheDirectoryDataOutputTest extends TestCase
     {
         $this->assertNotEmpty($this->getSectionData());
         $this->assertFalse($this->getCacheType()->load($this->getExpectedCacheKey()));
+    }
+
+    /**
+     * @magentoAppArea adminhtml
+     */
+    public function testPluginIsNotRegisteredInAdminhtml(): void
+    {
+        $pluginList = Bootstrap::getObjectManager()->get(PluginListInterface::class);
+        $plugins = (string)json_encode($pluginList->getNext(DirectoryData::class, 'getSectionData'));
+
+        $this->assertStringNotContainsString('Yireo_DirectoryDataCache::saveCache', $plugins);
+    }
+
+    /**
+     * @magentoCache directory_data enabled
+     */
+    public function testCachedDataIsReturnedInsteadOfOriginalData(): void
+    {
+        $cachedData = ['XX' => ['name' => 'Cached Country']];
+        $this->getCacheType()->save(
+            (string)$this->getSerializer()->serialize($cachedData),
+            $this->getExpectedCacheKey()
+        );
+
+        $this->assertSame($cachedData, $this->getSectionData());
+    }
+
+    /**
+     * @magentoCache directory_data enabled
+     * @magentoDataFixture Magento/Store/_files/second_store.php
+     */
+    public function testDifferentStoreUsesDifferentCacheEntry(): void
+    {
+        $this->getSectionData();
+        $defaultKey = $this->getExpectedCacheKey();
+
+        $storeManager = Bootstrap::getObjectManager()->get(StoreManagerInterface::class);
+        $originalStore = $storeManager->getStore();
+        $storeManager->setCurrentStore('fixture_second_store');
+
+        try {
+            $this->getSectionData();
+            $otherKey = $this->getExpectedCacheKey();
+        } finally {
+            $storeManager->setCurrentStore($originalStore);
+        }
+
+        $this->assertNotSame($defaultKey, $otherKey);
+        $this->assertIsString($this->getCacheType()->load($defaultKey));
+        $this->assertIsString($this->getCacheType()->load($otherKey));
+    }
+
+    /**
+     * @magentoCache directory_data enabled
+     */
+    public function testCacheEntryIsRemovedWhenCleaningOwnCacheType(): void
+    {
+        $this->getSectionData();
+        $cacheTypeList = Bootstrap::getObjectManager()->get(TypeListInterface::class);
+
+        $cacheTypeList->cleanType('layout');
+        $this->assertIsString($this->getCacheType()->load($this->getExpectedCacheKey()));
+
+        $cacheTypeList->cleanType(DirectoryDataCacheType::TYPE_IDENTIFIER);
+        $this->assertFalse($this->getCacheType()->load($this->getExpectedCacheKey()));
+    }
+
+    /**
+     * @magentoCache directory_data enabled
+     * @magentoConfigFixture current_store general/country/allow NL,BE
+     */
+    public function testOnlyAllowedCountriesAreCached(): void
+    {
+        $objectManager = Bootstrap::getObjectManager();
+        $directoryHelper = $objectManager->create(DirectoryHelper::class, [
+            'countryCollection' => $objectManager->create(CountryCollection::class),
+        ]);
+        $data = $objectManager->create(DirectoryData::class, ['directoryHelper' => $directoryHelper])->getSectionData();
+        $this->assertSame(['BE', 'NL'], $this->getSortedKeys($data));
+
+        $cached = $this->getSerializer()->unserialize((string)$this->getCacheType()->load($this->getExpectedCacheKey()));
+        $this->assertSame(['BE', 'NL'], $this->getSortedKeys($cached));
+    }
+
+    /**
+     * Saving configuration only invalidates the config cache, so the cache entry stays until that cache is refreshed
+     *
+     * @magentoDbIsolation enabled
+     * @magentoCache directory_data enabled
+     */
+    public function testConfigSaveOnlyInvalidatesDirectoryData(): void
+    {
+        $this->getSectionData();
+        $cacheKey = $this->getExpectedCacheKey();
+        $objectManager = Bootstrap::getObjectManager();
+        $cacheTypeList = $objectManager->get(TypeListInterface::class);
+
+        try {
+            $configValue = $objectManager->create(ConfigValue::class);
+            $configValue->setPath('general/country/allow')->setValue('NL,BE')->setScope('default')->setScopeId(0);
+            $objectManager->get(ConfigDataResource::class)->save($configValue);
+
+            $this->assertArrayHasKey(ConfigCacheType::TYPE_IDENTIFIER, $cacheTypeList->getInvalidated());
+            $this->assertIsString($this->getCacheType()->load($cacheKey));
+        } finally {
+            $cacheTypeList->cleanType(ConfigCacheType::TYPE_IDENTIFIER);
+        }
+
+        $this->assertFalse($this->getCacheType()->load($cacheKey));
+    }
+
+    private function getSortedKeys(array $data): array
+    {
+        $keys = array_keys($data);
+        sort($keys);
+
+        return $keys;
     }
 
     private function getSectionData(): array
