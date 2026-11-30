@@ -2,6 +2,7 @@
 
 namespace Yireo\DirectoryDataCache\Test\Integration\Controller;
 
+use Magento\Framework\App\Response\Http as HttpResponse;
 use Magento\Framework\Locale\ResolverInterface;
 use Magento\Store\Model\StoreManagerInterface;
 use Magento\TestFramework\TestCase\AbstractController;
@@ -32,8 +33,10 @@ class SectionLoadTest extends AbstractController
     {
         $this->dispatch('customer/section/load/?sections=directory-data&force_new_section_timestamp=true');
 
-        $this->assertSame(200, $this->getResponse()->getHttpResponseCode());
-        $data = json_decode((string)$this->getResponse()->getBody(), true);
+        $response = $this->getResponse();
+        $this->assertInstanceOf(HttpResponse::class, $response);
+        $this->assertSame(200, $response->getHttpResponseCode());
+        $data = json_decode((string)$response->getBody(), true);
         $this->assertIsArray($data);
         $this->assertArrayHasKey('directory-data', $data);
         $this->assertSame('United States', $data['directory-data']['US']['name'] ?? null);
