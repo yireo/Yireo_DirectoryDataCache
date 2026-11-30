@@ -19,6 +19,9 @@
         }
     },
     "require-dev": {
+        "ext-json": "*",
+        "magento/module-config": "^101.2",
+        "magento/module-directory": "^100.4",
         "phpunit/phpunit": "^10.5",
         "yireo/magento2-integration-test-helper": "~0.0"
     }
