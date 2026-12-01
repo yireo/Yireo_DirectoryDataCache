@@ -3,7 +3,8 @@
 namespace Yireo\DirectoryDataCache\Test\Integration\Setup\Patch\Data;
 
 use Magento\Framework\App\Cache\Manager;
-use Magento\Framework\App\Cache\StateInterface;
+use Magento\Framework\App\Cache\State;
+use Magento\Framework\App\DeploymentConfig\Writer;
 use Magento\Framework\Setup\Patch\PatchHistory;
 use Magento\TestFramework\Helper\Bootstrap;
 use PHPUnit\Framework\TestCase;
@@ -19,18 +20,22 @@ class EnableDirectoryDataCacheTest extends TestCase
         $this->assertTrue($patchHistory->isApplied(EnableDirectoryDataCache::class));
     }
 
-    /**
-     * @magentoCache directory_data disabled
-     */
     public function testApplyEnablesCacheType(): void
     {
         $objectManager = Bootstrap::getObjectManager();
-        $cacheState = $objectManager->get(StateInterface::class);
+
+        $writer = $this->createMock(Writer::class);
+        $writer->expects($this->once())->method('saveConfig')
+            ->with($this->callback(function (array $data): bool {
+                return ($data['app_env']['cache_types'][DirectoryDataCacheType::TYPE_IDENTIFIER] ?? null) === 1;
+            }));
+
+        $cacheState = $objectManager->create(State::class, ['writer' => $writer]);
+        $cacheState->setEnabled(DirectoryDataCacheType::TYPE_IDENTIFIER, false);
         $this->assertFalse($cacheState->isEnabled(DirectoryDataCacheType::TYPE_IDENTIFIER));
 
-        $objectManager->create(EnableDirectoryDataCache::class, [
-            'cacheManager' => $objectManager->get(Manager::class),
-        ])->apply();
+        $cacheManager = $objectManager->create(Manager::class, ['cacheState' => $cacheState]);
+        $objectManager->create(EnableDirectoryDataCache::class, ['cacheManager' => $cacheManager])->apply();
 
         $this->assertTrue($cacheState->isEnabled(DirectoryDataCacheType::TYPE_IDENTIFIER));
     }
