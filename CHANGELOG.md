@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.2] - 10 December 2026
+### Fixed
+- The "Directory Data" cache type is now enabled automatically when the module is installed; previously `setup:upgrade` left it disabled, so the module had no effect until the cache type was enabled by hand
+
+### Changed
+- README explains that the cache must be refreshed after changing country settings
+
 ## [0.0.1] - 27 November 2026
 ### Added
 - Separate "Directory Data" cache type that caches the `directory_data` section of `/customer/section/load`
